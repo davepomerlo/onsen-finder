@@ -83,16 +83,24 @@ select.btn{padding-right:8px}
 .chip[aria-pressed="true"]{background:var(--water);border-color:var(--water);color:#fff}
 .chip .sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
 main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr)}
-#mapwrap{position:relative;min-height:0;background:var(--sea);border-right:1px solid var(--line)}
+#mapwrap{position:relative;min-height:0;background:var(--sea);border-right:1px solid var(--line);isolation:isolate}
+#lmap{position:absolute;inset:0;background:var(--sea)}
+#lmap .leaflet-control-layers{border-radius:10px;font:13px var(--font-body)}
+#lmap .leaflet-tooltip{font:12px var(--font-body)}
+.ref-city{fill:var(--ink);font-weight:700;paint-order:stroke;stroke:var(--land);stroke-linejoin:round}
+.ref-mtn{fill:#7a5c3e;paint-order:stroke;stroke:var(--land);stroke-linejoin:round}
+.ref-lake{fill:var(--water);font-style:italic;paint-order:stroke;stroke:var(--sea);stroke-linejoin:round}
+.ref-lake-dot{fill:var(--water-soft);stroke:var(--water)}
+.ref-sym{pointer-events:none}
 #map{width:100%;height:100%;display:block;touch-action:none}
 .pref{fill:var(--land);stroke:var(--land-line);stroke-width:.6;vector-effect:non-scaling-stroke;cursor:pointer}
 .pref.on{fill:var(--water-soft);stroke:var(--water)}
 .pt{stroke:var(--panel);cursor:pointer}
 .pt.sel{stroke:var(--ink)}
-.maplegend{position:absolute;left:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;display:flex;flex-direction:column;gap:4px;max-width:calc(100% - 24px)}
+.maplegend{position:absolute;z-index:1000;left:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;display:flex;flex-direction:column;gap:4px;max-width:calc(100% - 24px)}
 .maplegend .bar{height:8px;border-radius:4px;width:160px;background:linear-gradient(90deg,#8fa7ad,#5f9ea3,#d9a441,#c8442c,#8e1f12)}
 .maplegend .ticks{display:flex;justify-content:space-between;width:160px;color:var(--muted);font-variant-numeric:tabular-nums}
-.mapctl{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.mapctl{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px;z-index:1000}
 .mapctl button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:18px;line-height:1}
 #listwrap{display:flex;flex-direction:column;min-height:0;background:var(--paper)}
 .summary{padding:10px 16px;display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
@@ -415,7 +423,51 @@ function sorted(arr){
 const svg = d3.select('#map');
 const gRoot = svg.append('g');
 const gLand = gRoot.append('g');
+const gRef = gRoot.append('g').attr('class','ref-sym');
 const gPts = gRoot.append('g');
+gRef.raise();
+let LMAP = null; // Leaflet map when tiles are reachable; otherwise the drawn D3 map is used
+
+/* Landmarks for the drawn (offline) map: [ja, en, lat, lon, level]  level 1 = always shown */
+const REF = {
+  city: [['札幌','Sapporo',43.062,141.354,1],['函館','Hakodate',41.769,140.729,2],['旭川','Asahikawa',43.771,142.365,2],['釧路','Kushiro',42.985,144.381,2],
+    ['青森','Aomori',40.822,140.747,2],['秋田','Akita',39.720,140.102,2],['仙台','Sendai',38.268,140.870,1],['新潟','Niigata',37.916,139.036,1],
+    ['東京','Tokyo',35.681,139.767,1],['長野','Nagano',36.649,138.181,2],['金沢','Kanazawa',36.561,136.656,1],['名古屋','Nagoya',35.170,136.882,1],
+    ['静岡','Shizuoka',34.975,138.383,2],['京都','Kyoto',35.012,135.768,2],['大阪','Osaka',34.694,135.502,1],['神戸','Kobe',34.690,135.196,2],
+    ['岡山','Okayama',34.655,133.919,2],['広島','Hiroshima',34.385,132.455,1],['松江','Matsue',35.468,133.049,2],['高松','Takamatsu',34.340,134.047,2],
+    ['松山','Matsuyama',33.839,132.766,2],['高知','Kōchi',33.559,133.531,2],['福岡','Fukuoka',33.590,130.402,1],['長崎','Nagasaki',32.750,129.878,2],
+    ['熊本','Kumamoto',32.803,130.708,2],['大分','Ōita',33.238,131.613,2],['鹿児島','Kagoshima',31.597,130.557,1],['那覇','Naha',26.212,127.681,1]],
+  mtn: [['富士山','Mt Fuji',35.361,138.727,1,3776],['旭岳','Asahidake',43.664,142.854,2,2291],['羊蹄山','Mt Yōtei',42.827,140.811,2,1898],
+    ['岩手山','Mt Iwate',39.852,141.001,2,2038],['鳥海山','Mt Chōkai',39.099,140.049,2,2236],['蔵王山','Zaō',38.144,140.440,2,1841],
+    ['磐梯山','Mt Bandai',37.601,140.072,2,1816],['浅間山','Mt Asama',36.406,138.523,2,2568],['立山','Tateyama',36.575,137.619,2,3015],
+    ['奥穂高岳','Okuhotaka',36.289,137.648,2,3190],['御嶽山','Mt Ontake',35.893,137.480,2,3067],['白山','Hakusan',36.155,136.771,2,2702],
+    ['北岳','Kitadake',35.674,138.239,2,3193],['大山','Daisen',35.371,133.546,2,1729],['阿蘇山','Mt Aso',32.884,131.104,2,1592],
+    ['韓国岳','Karakuni-dake',31.934,130.862,2,1700],['桜島','Sakurajima',31.585,130.657,2,1117]],
+  lake: [['琵琶湖','Lake Biwa',35.25,136.08,1],['支笏湖','Lake Shikotsu',42.77,141.33,2],['洞爺湖','Lake Tōya',42.60,140.85,2],
+    ['屈斜路湖','Lake Kussharo',43.62,144.33,2],['阿寒湖','Lake Akan',43.45,144.10,2],['十和田湖','Lake Towada',40.47,140.88,2],
+    ['田沢湖','Lake Tazawa',39.72,140.66,2],['猪苗代湖','Lake Inawashiro',37.48,140.10,2],['中禅寺湖','Lake Chūzenji',36.74,139.47,2],
+    ['霞ヶ浦','Kasumigaura',36.05,140.35,2],['諏訪湖','Lake Suwa',36.05,138.08,2],['芦ノ湖','Lake Ashi',35.20,139.00,2],
+    ['宍道湖','Lake Shinji',35.45,132.95,2],['浜名湖','Lake Hamana',34.75,137.57,2]]
+};
+function drawRefs(){
+  const k = curK, fs = 11 / k, sw = 3 / k;
+  const nm = r => LANG === 'ja' ? r[0] : r[1];
+  const vis = r => r[4] === 1 ? k >= 1 : k >= 2.2;
+  const xy = r => projection([r[3], r[2]]);
+  const cities = REF.city.filter(vis), mtns = REF.mtn.filter(vis), lakes = REF.lake.filter(vis);
+  gRef.selectAll('g.c').data(cities, r => r[1]).join(en => { const g = en.append('g').attr('class','c'); g.append('rect').attr('class','ref-city'); g.append('text').attr('class','ref-city'); return g; })
+    .attr('transform', r => `translate(${xy(r)})`)
+    .call(g => g.select('rect').attr('x', -2.2/k).attr('y', -2.2/k).attr('width', 4.4/k).attr('height', 4.4/k).attr('stroke-width', 1/k))
+    .call(g => g.select('text').attr('x', 5/k).attr('y', 3.5/k).attr('font-size', fs).attr('stroke-width', sw).text(nm));
+  gRef.selectAll('g.m').data(mtns, r => r[1]).join(en => { const g = en.append('g').attr('class','m'); g.append('path').attr('class','ref-mtn'); g.append('text').attr('class','ref-mtn'); return g; })
+    .attr('transform', r => `translate(${xy(r)})`)
+    .call(g => g.select('path').attr('d', `M0,${-4.5/k}L${4/k},${2.5/k}L${-4/k},${2.5/k}Z`).attr('stroke-width', .8/k))
+    .call(g => g.select('text').attr('x', 6/k).attr('y', 3/k).attr('font-size', fs * .92).attr('stroke-width', sw).text(r => nm(r) + (k >= 3 ? ` ${r[5].toLocaleString()} m` : '')));
+  gRef.selectAll('g.l').data(lakes, r => r[1]).join(en => { const g = en.append('g').attr('class','l'); g.append('ellipse').attr('class','ref-lake-dot'); g.append('text').attr('class','ref-lake'); return g; })
+    .attr('transform', r => `translate(${xy(r)})`)
+    .call(g => g.select('ellipse').attr('rx', 4/k).attr('ry', 2.6/k).attr('stroke-width', .8/k))
+    .call(g => g.select('text').attr('x', 6/k).attr('y', 3/k).attr('font-size', fs * .92).attr('stroke-width', sw).text(nm));
+}
 let projection, path, zoom, curK = 1, landFeatures = [];
 function sizeMap(){
   const el = document.getElementById('mapwrap');
@@ -437,6 +489,8 @@ function drawLand(geo){
 function ptRadius(o){ return (o.cur ? 4.4 : 2.9) * Math.pow(curK, -0.82); }
 function ptStroke(o){ return ((sel && o.id === sel.id) ? 2.4 : 0.8) / curK; }
 function drawPoints(list){
+  if (LMAP) return leafletPoints(list);
+  drawRefs();
   const sorted = list.slice().sort((a,b)=> a.sc - b.sc); // high scores on top
   gPts.selectAll('circle').data(sorted, o => o.id).join(
     enter => enter.append('circle').attr('class','pt')
@@ -455,7 +509,7 @@ function drawPoints(list){
 function initZoom(){
   zoom = d3.zoom().scaleExtent([1, 60]).on('zoom', ev => {
     gRoot.attr('transform', ev.transform);
-    if (Math.abs(ev.transform.k - curK) > 0.01){ curK = ev.transform.k; gPts.selectAll('circle').attr('r', ptRadius).attr('stroke-width', ptStroke); }
+    if (Math.abs(ev.transform.k - curK) > 0.01){ curK = ev.transform.k; gPts.selectAll('circle').attr('r', ptRadius).attr('stroke-width', ptStroke); drawRefs(); }
   });
   svg.call(zoom);
   document.getElementById('zin').onclick = () => svg.transition().duration(250).call(zoom.scaleBy, 1.8);
@@ -463,6 +517,12 @@ function initZoom(){
   document.getElementById('zreset').onclick = () => zoomTo(null);
 }
 function zoomTo(feature, point){
+  if (LMAP){
+    if (point) LMAP.flyTo([point.la, point.lo], Math.max(LMAP.getZoom(), 11), {duration: .6});
+    else if (!feature) LMAP.flyToBounds(JAPAN_BOUNDS, {duration: .6});
+    else { const [[x0,y0],[x1,y1]] = d3.geoBounds(feature); LMAP.flyToBounds([[y0,x0],[y1,x1]], {padding:[20,20], duration: .6}); }
+    return;
+  }
   const el = document.getElementById('mapwrap'); const w = el.clientWidth, h = el.clientHeight;
   if (point){
     const [x,y] = projection([point.lo, point.la]);
@@ -479,6 +539,86 @@ function zoomToRegion(r){
   const feats = landFeatures.filter(f => PREFS[f.properties.id] && PREFS[f.properties.id].r === r);
   if (!feats.length) return zoomTo(null);
   zoomTo({type:'FeatureCollection', features: feats});
+}
+
+
+/* ---------- tile map (Leaflet) ---------- */
+const JAPAN_BOUNDS = [[30.5,128.6],[45.6,145.8]];
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const ESRI_ATTR = 'Tiles © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a> — Esri, HERE, Garmin, USGS, NGA, OpenStreetMap contributors';
+const GSI_ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院 GSI</a>';
+let lMarkers = new Map(), lPrefLayer = null, lCanvas = null;
+function loadScript(src, ms){
+  return new Promise((ok, no) => { const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = no; document.head.appendChild(el); setTimeout(no, ms); });
+}
+function loadCSS(href){ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l); }
+function probeTile(url, ms){
+  return new Promise((ok, no) => { const img = new Image(); const t = setTimeout(no, ms); img.onload = () => { clearTimeout(t); ok(); }; img.onerror = () => { clearTimeout(t); no(); }; img.src = url; });
+}
+async function tryLeaflet(geo){
+  if (!navigator.onLine) return;
+  try {
+    await probeTile(ESRI + 'World_Street_Map/MapServer/tile/5/12/28', 5000);
+    loadCSS('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css');
+    if (!window.L) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 8000);
+    if (!window.L) return;
+  } catch (e) { return; } // no tiles or no library: keep the drawn map
+  const wrap = document.getElementById('mapwrap');
+  const div = document.createElement('div'); div.id = 'lmap'; wrap.insertBefore(div, wrap.firstChild);
+  document.getElementById('map').style.display = 'none';
+  const base = {
+    map: L.tileLayer(ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18, attribution: ESRI_ATTR}),
+    terrain: L.tileLayer(ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18, attribution: ESRI_ATTR}),
+    satellite: L.layerGroup([
+      L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18, attribution: ESRI_ATTR}),
+      L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18})]),
+    gsi: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {maxZoom: 18, attribution: GSI_ATTR})
+  };
+  const names = {map:'Map 地図 (EN/日本語)', terrain:'Terrain 地形', satellite:'Satellite 航空写真', gsi:'国土地理院地図 (日本語)'};
+  const choice = store.get('basemap', 'map');
+  LMAP = L.map(div, {zoomControl: false, preferCanvas: true, worldCopyJump: false, minZoom: 4, maxBounds: [[18,115],[50,160]], attributionControl: true});
+  LMAP.attributionControl.setPrefix(false);
+  (base[choice] || base.map).addTo(LMAP);
+  const ctl = {}; for (const k in base) ctl[names[k]] = base[k];
+  L.control.layers(ctl, null, {position: 'bottomright', collapsed: true}).addTo(LMAP);
+  LMAP.on('baselayerchange', e => { for (const k in base) if (base[k] === e.layer) store.set('basemap', k); });
+  lCanvas = L.canvas({padding: .3});
+  lPrefLayer = L.geoJSON(geo, {interactive: false, style: prefStyle}).addTo(LMAP);
+  document.getElementById('zin').onclick = () => LMAP.zoomIn();
+  document.getElementById('zout').onclick = () => LMAP.zoomOut();
+  document.getElementById('zreset').onclick = () => zoomTo(null);
+  if (S.pref) zoomTo(landFeatures.find(f => String(f.properties.id) === String(S.pref)));
+  else if (S.region) zoomToRegion(S.region);
+  else LMAP.fitBounds(JAPAN_BOUNDS);
+  leafletPoints(filtered);
+}
+function prefStyle(f){
+  const on = S.pref && String(f.properties.id) === String(S.pref);
+  return on ? {color: '#2f7f86', weight: 2.5, opacity: .9, fill: true, fillColor: '#2f7f86', fillOpacity: .07} : {opacity: 0, fillOpacity: 0, weight: 0};
+}
+function leafletPoints(list){
+  const keep = new Set();
+  const sortedL = list.slice().sort((a,b) => a.sc - b.sc);
+  for (const o of sortedL){
+    keep.add(o.id);
+    const isSel = sel && sel.id === o.id;
+    const style = {radius: isSel ? 9 : (o.cur ? 6.5 : 4.5), fillColor: colorScale(o.sc), fillOpacity: .92,
+                   color: isSel ? '#1d2a33' : '#ffffff', weight: isSel ? 3 : 1.2, renderer: lCanvas};
+    let m = lMarkers.get(o.id);
+    if (!m){
+      m = L.circleMarker([o.la, o.lo], style).addTo(LMAP);
+      m.on('click', () => openDetail(o, true));
+      lMarkers.set(o.id, m);
+    } else {
+      m.setStyle(style); m.setRadius(style.radius);
+      if (!LMAP.hasLayer(m)) m.addTo(LMAP);
+    }
+    m.unbindTooltip().bindTooltip(`${esc(nameMain(o))} · ${o.sc.toFixed(2)}`, {direction: 'top', offset: [0, -4]});
+    m.bringToFront();
+  }
+  for (const [id, m] of lMarkers) if (!keep.has(id) && LMAP.hasLayer(m)) LMAP.removeLayer(m);
+  if (sel && lMarkers.get(sel.id)) lMarkers.get(sel.id).bringToFront();
+  if (lPrefLayer) lPrefLayer.setStyle(prefStyle);
 }
 
 /* ---------- list ---------- */
@@ -586,7 +726,8 @@ function openDetail(o, fromMap){
   document.getElementById('sheetBody').innerHTML = parts.join('');
   const sh = document.getElementById('sheet'); sh.classList.add('open'); sh.setAttribute('aria-hidden','false');
   document.querySelectorAll('.card').forEach(el => el.classList.toggle('sel', el.dataset.id === String(o.id)));
-  gPts.selectAll('circle').classed('sel', d => d.id === o.id).attr('stroke-width', ptStroke).filter(d => d.id === o.id).raise();
+  if (LMAP) leafletPoints(filtered);
+  else gPts.selectAll('circle').classed('sel', d => d.id === o.id).attr('stroke-width', ptStroke).filter(d => d.id === o.id).raise();
   if (!fromMap) zoomTo(null, o);
 }
 function closeDetail(){ const sh = document.getElementById('sheet'); sh.classList.remove('open'); sh.setAttribute('aria-hidden','true'); }
@@ -687,6 +828,7 @@ function aboutHTML(){
     <li><a href="https://www.nta.co.jp/media/tripa/articles/LNn72" target="_blank" rel="noopener">第39回 にっぽんの温泉100選</a> — ${en?'Kankō Keizai Shimbun, top 20':'観光経済新聞社・上位20'}</li>
     <li><a href="https://jrc.jalan.net/wp-content/uploads/2025/12/report_HotSpringResortRanking2026.pdf" target="_blank" rel="noopener">じゃらん人気温泉地ランキング2026</a> — ${en?'Jalan Research Center, Dec 2025':'じゃらんリサーチセンター（2025年12月）'}</li>
     <li><a href="https://www.env.go.jp/nature/onsen/area/index.html" target="_blank" rel="noopener">環境省 国民保養温泉地</a> — ${en?'79 designated national health spas':'79か所の指定地'}</li>
+    <li><a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a> / <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a> — ${en?'map tiles (street, terrain, satellite, GSI map); offline the app falls back to a drawn map':'地図タイル（地図・地形・航空写真・地理院地図）。オフライン時は簡易地図を表示'}</li>
     <li><a href="https://github.com/dataofjapan/land" target="_blank" rel="noopener">dataofjapan/land</a> — ${en?'prefecture boundaries (GSI Global Map Japan)':'都道府県境界（地球地図日本）'}</li>
   </ul>
   <p class="note">${en?'Started November 2026. Water figures are representative values from public sources and may be out of date; confirm with each facility.':'2026年11月作成開始。泉質データは公開情報に基づく代表値で、変わっている場合があります。各施設で確認してください。'}</p>
@@ -743,9 +885,10 @@ Promise.all([loadJSON('onsen.json'), loadJSON('prefs.json'), loadJSON('japan.jso
 .then(([onsen, prefs, geo, srcs]) => {
   DATA = onsen; SOURCES = srcs || {}; prefs.forEach(p => PREFS[p.id] = p);
   sizeMap(); drawLand(geo); applyLang();
+  tryLeaflet(geo);
   if (S.pref) zoomTo(landFeatures.find(f => String(f.properties.id) === String(S.pref)));
   else if (S.region) zoomToRegion(S.region);
-  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(()=>{ sizeMap(); drawPoints(filtered); }, 150); });
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(()=>{ if (LMAP) LMAP.invalidateSize(); else { sizeMap(); drawPoints(filtered); } }, 150); });
 })
 .catch(err => { document.getElementById('list').innerHTML = `<div class="empty">Could not load the onsen data (${esc(err.message)}). Reload the page to try again.</div>`; });
 })();
