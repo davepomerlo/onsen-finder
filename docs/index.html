@@ -581,6 +581,7 @@ async function tryLeaflet(geo){
   (base[choice] || base.map).addTo(LMAP);
   const ctl = {}; for (const k in base) ctl[names[k]] = base[k];
   L.control.layers(ctl, null, {position: 'bottomright', collapsed: true}).addTo(LMAP);
+  LMAP.on('zoomend', () => leafletPoints(filtered));
   LMAP.on('baselayerchange', e => { for (const k in base) if (base[k] === e.layer) store.set('basemap', k); });
   lCanvas = L.canvas({padding: .3});
   lPrefLayer = L.geoJSON(geo, {interactive: false, style: prefStyle}).addTo(LMAP);
@@ -602,8 +603,9 @@ function leafletPoints(list){
   for (const o of sortedL){
     keep.add(o.id);
     const isSel = sel && sel.id === o.id;
-    const style = {radius: isSel ? 9 : (o.cur ? 6.5 : 4.5), fillColor: colorScale(o.sc), fillOpacity: .92,
-                   color: isSel ? '#1d2a33' : '#ffffff', weight: isSel ? 3 : 1.2, renderer: lCanvas};
+    const z = LMAP.getZoom(), f = z <= 5 ? .6 : z <= 7 ? .8 : 1;
+    const style = {radius: isSel ? 9 : (o.cur ? 6.5 : 4.5) * f, fillColor: colorScale(o.sc), fillOpacity: .92,
+                   color: isSel ? '#1d2a33' : '#ffffff', weight: isSel ? 3 : (f < 1 ? .8 : 1.2), renderer: lCanvas};
     let m = lMarkers.get(o.id);
     if (!m){
       m = L.circleMarker([o.la, o.lo], style).addTo(LMAP);
