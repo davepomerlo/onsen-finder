@@ -107,6 +107,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.35fr) min
 .sumctl{display:flex;gap:6px}
 .btn.sm{padding:3px 8px;font-size:13px}
 .summary b{color:var(--ink);font-variant-numeric:tabular-nums}
+.summary .fuzzy{font-style:italic}
 #list{overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1;padding:8px 12px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
 .card{display:grid;grid-template-columns:62px minmax(0,1fr);gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;text-align:left;width:100%}
 .card.sel{border-color:var(--water);box-shadow:0 0 0 2px var(--water-soft)}
@@ -317,6 +318,7 @@ const T = {
   sortNorth:{en:'North → South', ja:'北から南'},
   sortName:{en:'By name', ja:'名前順'},
   legend:{en:'Yu-score 湯スコア', ja:'湯スコア'},
+  fuzzy:{en:q=>`including close spellings of “${q}”`, ja:q=>`「${q}」に近い名前も表示`},
   showing:{en:(n,t)=>`<b>${n.toLocaleString()}</b> of ${t.toLocaleString()} onsen`, ja:(n,t)=>`<b>${n.toLocaleString()}</b> / ${t.toLocaleString()} 件`},
   reset:{en:'Reset', ja:'リセット'},
   more:{en:n=>`Show ${n} more`, ja:n=>`さらに${n}件表示`},
@@ -400,22 +402,149 @@ function matches(o){
   if (o.sc < S.min) return false;
   if (S.cur && !o.cur && !o.wk) return false;
   if (S.hideFac && o.k !== 'area') return false;
-  if (S.q){
-    const q = S.q.toLowerCase();
-    const hay = (o.ja + ' ' + (o.en||'') + ' ' + (PREFS[o.p]?PREFS[o.p].ja+' '+PREFS[o.p].en:'')).toLowerCase();
-    const plain = hay.normalize('NFD').replace(/[̀-ͯ]/g,'');
-    if (!hay.includes(q) && !plain.includes(q.normalize('NFD').replace(/[̀-ͯ]/g,''))) return false;
-  }
+  if (S.q && QRANK && !QRANK.has(o.id)) return false;
   return true;
 }
 function activeFilterCount(){
   return S.types.length + (S.supply?1:0) + S.feats.length + S.rec.length + (S.min>3?1:0) + (S.cur?1:0) + (S.hideFac?1:0);
+}
+/* ---------- forgiving search ----------
+   Both the query and the names are reduced to a loose spelling key (long vowels, Hepburn/Kunrei romaji,
+   double consonants, katakana/hiragana, "onsen"/"温泉" all folded), then compared with a typo-tolerant
+   edit distance, so "Nobribetsu", "kusatu", "beppu onsen" or "ゆふいん" still find the place. */
+function skey(str){
+  let s = String(str || '').normalize('NFKC').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  s = s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));     // カタカナ → ひらがな
+  s = s.replace(/温泉郷|温泉|おんせんきょう|おんせん|onsenkyo|onsen|hot ?springs?|\bspa\b|ー/g, '');
+  s = s.replace(/[\s\-‐–—'’`.,・･·()（）「」\/]+/g, '');
+  s = s.replace(/sh/g, 's').replace(/ch/g, 't').replace(/ts/g, 't').replace(/j/g, 'z').replace(/f/g, 'h')
+       .replace(/([stz])y/g, '$1').replace(/l/g, 'r').replace(/v/g, 'b').replace(/c/g, 'k').replace(/q/g, 'k')
+       .replace(/m(?=[bpm])/g, 'n').replace(/([bdghkmnprstwz])\1+/g, '$1')
+       .replace(/o[uoh](?![aeiou])/g, 'o').replace(/uu/g, 'u').replace(/aa/g, 'a').replace(/ii/g, 'i').replace(/ee/g, 'e');
+  return s;
+}
+// ひらがな/カタカナ → romaji, so a reading typed in kana ("ゆふいん") can meet the romaji names
+const KANA = (() => {
+  const base = 'あa いi うu えe おo かka きki くku けke こko さsa しshi すsu せse そso たta ちchi つtsu てte とto なna にni ぬnu ねne のno はha ひhi ふfu へhe ほho まma みmi むmu めme もmo やya ゆyu よyo らra りri るru れre ろro わwa ゐi ゑe をo んn がga ぎgi ぐgu げge ごgo ざza じji ずzu ぜze ぞzo だda ぢji づzu でde どdo ばba びbi ぶbu べbe ぼbo ぱpa ぴpi ぷpu ぺpe ぽpo ぁa ぃi ぅu ぇe ぉo ゔvu';
+  const m = {}; for (const kv of base.split(' ')) m[kv[0]] = kv.slice(1);
+  return m;
+})();
+function kanaToRomaji(str){
+  const h = String(str).replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  let out = '', dbl = false;
+  for (let i = 0; i < h.length; i++){
+    const ch = h[i], nx = h[i+1];
+    if (ch === 'っ'){ dbl = true; continue; }
+    if (ch === 'ー') continue;
+    let r = KANA[ch];
+    if (r === undefined){ out += ch; dbl = false; continue; }
+    if (nx === 'ゃ' || nx === 'ゅ' || nx === 'ょ'){
+      const v = {'ゃ':'a','ゅ':'u','ょ':'o'}[nx]; i++;
+      r = /^(shi|chi|ji)$/.test(r) ? r.slice(0, -1) + v : r.slice(0, -1) + 'y' + v;
+    }
+    if (dbl){ r = r[0] + r; dbl = false; }
+    out += r;
+  }
+  return out;
+}
+function itemKeys(o){
+  if (!o._k){
+    const P = PREFS[o.p] || {};
+    o._k = [skey(o.en), skey(o.ja), skey(P.en), skey(P.ja)].filter(Boolean);
+  }
+  return o._k;
+}
+// Smallest edit distance (with swapped letters) between q and any stretch of text t; stops early past max
+function fuzzyIn(q, t, max){
+  const m = q.length, n = t.length;
+  let pp = new Array(n + 1).fill(0), p = new Array(n + 1).fill(0), c = new Array(n + 1);
+  for (let i = 1; i <= m; i++){
+    c[0] = i; let rowMin = i;
+    for (let j = 1; j <= n; j++){
+      const cost = q[i-1] === t[j-1] ? 0 : 1;
+      let v = Math.min(p[j] + 1, c[j-1] + 1, p[j-1] + cost);
+      if (i > 1 && j > 1 && q[i-1] === t[j-2] && q[i-2] === t[j-1]) v = Math.min(v, pp[j-2] + 1);
+      c[j] = v; if (v < rowMin) rowMin = v;
+    }
+    if (rowMin > max) return max + 1;
+    const tmp = pp; pp = p; p = c; c = tmp;
+  }
+  let best = max + 1; for (let j = 0; j <= n; j++) if (p[j] < best) best = p[j];
+  return best;
+}
+function allowedTypos(q, single = true){
+  const cjk = /[぀-ヿ㐀-鿿]/.test(q), L = q.length;
+  if (cjk) return L >= 3 ? 1 : 0;
+  return L < 4 ? 0 : L === 4 ? (single ? 1 : 0) : L <= 5 ? 1 : L <= 9 ? 2 : 3;
+}
+// rank of one word against one item: 0 exact, 1 starts with, 2 contains, 3+ typos; null = no match
+function wordRank(w, keys, maxTypos){
+  let best = null;
+  for (const k of keys){
+    if (k === w) return 0;
+    if (k.startsWith(w)) best = Math.min(best ?? 9, 1);
+    else if (k.includes(w)) best = Math.min(best ?? 9, 2);
+  }
+  if (best !== null || !maxTypos) return best;
+  let d = maxTypos + 1;
+  for (const k of keys){ d = Math.min(d, fuzzyIn(w, k, maxTypos)); if (d === 1) break; }
+  return d <= maxTypos ? 3 + d : null;
+}
+let QRANK = null, QFUZZY = false;
+function computeQuery(){
+  QRANK = null; QFUZZY = false;
+  if (!S.q) return;
+  const raw = S.q.trim();
+  // a query typed in kana is also tried as romaji
+  const variants = [raw]; if (/[\u3040-\u30ff]/.test(raw)) variants.push(kanaToRomaji(raw));
+  const best = new Map();
+  for (const v of variants){
+    let words = v.split(/[\s,、　]+/).map(skey).filter(Boolean);
+    const whole = skey(v);
+    if (!words.length) words = whole ? [whole] : [];
+    if (!words.length) continue;
+    const multi = words.length > 1;
+    const run = (strict) => {
+      const r = new Map();
+      for (const o of DATA){
+        const keys = itemKeys(o);
+        // the whole query as one name first ("noboribetsu onsen", "yu fu in"), then word by word
+        let tot = multi ? wordRank(whole, keys, strict ? Math.min(1, allowedTypos(whole)) : allowedTypos(whole)) : null;
+        if (tot === null){
+          tot = 0;
+          for (const w of words){
+            const lim = allowedTypos(w, !multi);
+            const wr = wordRank(w, keys, strict ? Math.min(1, lim) : lim);
+            if (wr === null){ tot = null; break; }
+            tot += wr;
+          }
+        }
+        if (tot !== null) r.set(o.id, tot);
+      }
+      return r;
+    };
+    const limit = 3 * (multi ? words.length : 1);
+    let r = run(true), direct = 0;
+    for (const x of r.values()) if (x < limit) direct++;
+    if (direct === 0) r = run(false);
+    // keep spelling guesses only when nothing matched as written, and then only the closest ones
+    let min = Infinity, atMin = 0; for (const x of r.values()) if (x < min) min = x;
+    for (const x of r.values()) if (x === min) atMin++;
+    const cut = atMin >= 3 ? min : min + 1;
+    for (const [id, x] of r){
+      if (direct ? x >= limit : x > cut) continue;
+      if (!best.has(id) || x < best.get(id)) best.set(id, x);
+    }
+  }
+  for (const x of best.values()) if (x >= 3) { QFUZZY = true; break; }
+  QRANK = best;
 }
 function sorted(arr){
   const a = arr.slice();
   if (S.sort === 'north') a.sort((x,y)=> y.la - x.la);
   else if (S.sort === 'name') a.sort((x,y)=> LANG==='ja' ? x.ja.localeCompare(y.ja,'ja') : nameMain(x).localeCompare(nameMain(y),'en'));
   else a.sort((x,y)=> y.sc - x.sc || (y.cur?1:0)-(x.cur?1:0));
+  if (S.q && QRANK) a.sort((x,y)=> QRANK.get(x.id) - QRANK.get(y.id)); // best name matches first (stable)
   return a;
 }
 
@@ -547,7 +676,7 @@ const JAPAN_BOUNDS = [[30.5,128.6],[45.6,145.8]];
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
 const ESRI_ATTR = 'Tiles © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a> — Esri, HERE, Garmin, USGS, NGA, OpenStreetMap contributors';
 const GSI_ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院 GSI</a>';
-let lMarkers = new Map(), lPrefLayer = null, lCanvas = null;
+let lMarkers = new Map(), lPrefLayer = null, lCanvas = null, VLAYER = null;
 function loadScript(src, ms){
   return new Promise((ok, no) => { const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = no; document.head.appendChild(el); setTimeout(no, ms); });
 }
@@ -563,26 +692,42 @@ async function tryLeaflet(geo){
     if (!window.L) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 8000);
     if (!window.L) return;
   } catch (e) { return; } // no tiles or no library: keep the drawn map
+  // Vector base map (OpenFreeMap + MapLibre): text is drawn at the screen's full resolution, so labels stay sharp
+  let vecOK = false;
+  try {
+    loadCSS('https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css');
+    if (!window.maplibregl) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.js', 10000);
+    if (!L.maplibreGL) await loadScript('https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js', 8000);
+    vecOK = !!(window.maplibregl && L.maplibreGL && maplibregl.supported !== false && hasWebGL());
+  } catch (e) { vecOK = false; }
   const wrap = document.getElementById('mapwrap');
   const div = document.createElement('div'); div.id = 'lmap'; wrap.insertBefore(div, wrap.firstChild);
   document.getElementById('map').style.display = 'none';
-  const base = {
-    map: L.tileLayer(ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18, attribution: ESRI_ATTR}),
-    terrain: L.tileLayer(ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18, attribution: ESRI_ATTR}),
-    satellite: L.layerGroup([
+  const street = L.tileLayer(ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18, attribution: ESRI_ATTR});
+  const base = {};
+  if (vecOK){
+    VLAYER = L.maplibreGL({style: 'https://tiles.openfreemap.org/styles/liberty', maxZoom: 19,
+      attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'});
+    base.map = VLAYER;
+    VLAYER.on('add', () => { const gl = VLAYER.getMaplibreMap(); if (!gl) return;
+      gl.on('styledata', setVectorLang); if (gl.isStyleLoaded()) setVectorLang(); });
+  }
+  base.street = street;
+  base.terrain = L.tileLayer(ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18, attribution: ESRI_ATTR});
+  base.satellite = L.layerGroup([
       L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18, attribution: ESRI_ATTR}),
-      L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18})]),
-    gsi: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {maxZoom: 18, attribution: GSI_ATTR})
-  };
-  const names = {map:'Map 地図 (EN/日本語)', terrain:'Terrain 地形', satellite:'Satellite 航空写真', gsi:'国土地理院地図 (日本語)'};
-  const choice = store.get('basemap', 'map');
+      L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18})]);
+  base.gsi = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {maxZoom: 18, attribution: GSI_ATTR});
+  if (!vecOK){ base.map = street; delete base.street; }
+  const names = {map: vecOK ? 'Map 地図 (sharp くっきり)' : 'Map 地図 (EN/日本語)', street:'Street map 道路地図 (Esri)', terrain:'Terrain 地形', satellite:'Satellite 航空写真', gsi:'国土地理院地図 (日本語)'};
+  const choice = store.get('basemap2', 'map');
   LMAP = L.map(div, {zoomControl: false, preferCanvas: true, worldCopyJump: false, minZoom: 4, maxBounds: [[18,115],[50,160]], attributionControl: true});
   LMAP.attributionControl.setPrefix(false);
   (base[choice] || base.map).addTo(LMAP);
   const ctl = {}; for (const k in base) ctl[names[k]] = base[k];
   L.control.layers(ctl, null, {position: 'bottomright', collapsed: true}).addTo(LMAP);
   LMAP.on('zoomend', () => leafletPoints(filtered));
-  LMAP.on('baselayerchange', e => { for (const k in base) if (base[k] === e.layer) store.set('basemap', k); });
+  LMAP.on('baselayerchange', e => { for (const k in base) if (base[k] === e.layer) store.set('basemap2', k); });
   lCanvas = L.canvas({padding: .3});
   lPrefLayer = L.geoJSON(geo, {interactive: false, style: prefStyle}).addTo(LMAP);
   document.getElementById('zin').onclick = () => LMAP.zoomIn();
@@ -592,6 +737,25 @@ async function tryLeaflet(geo){
   else if (S.region) zoomToRegion(S.region);
   else LMAP.fitBounds(JAPAN_BOUNDS);
   leafletPoints(filtered);
+}
+function hasWebGL(){
+  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; }
+}
+// Label language for the vector map: English (romaji) with Japanese below, or Japanese only
+function setVectorLang(){
+  const gl = VLAYER && VLAYER.getMaplibreMap(); if (!gl || !gl.getStyle) return;
+  const st = gl.getStyle(); if (!st || !st.layers) return;
+  const latin = ['coalesce', ['get','name:en'], ['get','name_en'], ['get','name:latin'], ['get','name']];
+  const jp = ['coalesce', ['get','name:ja'], ['get','name:nonlatin'], ['get','name']];
+  const expr = LANG === 'ja' ? jp
+    : ['case', ['has','name:nonlatin'], ['concat', latin, '\n', ['get','name:nonlatin']], latin];
+  const key = JSON.stringify(expr);
+  for (const ly of st.layers){
+    if (ly.type !== 'symbol' || !ly.layout || !ly.layout['text-field']) continue;
+    const tf = JSON.stringify(ly.layout['text-field']);
+    if (!/name/.test(tf) || tf === key) continue;
+    try { gl.setLayoutProperty(ly.id, 'text-field', expr); } catch (e) {}
+  }
 }
 function prefStyle(f){
   const on = S.pref && String(f.properties.id) === String(S.pref);
@@ -641,8 +805,10 @@ function cardHTML(o){
 }
 let filtered = [];
 function render(){
+  computeQuery();
   filtered = sorted(DATA.filter(matches));
-  document.getElementById('summary').innerHTML = t('showing', filtered.length, DATA.length);
+  document.getElementById('summary').innerHTML = t('showing', filtered.length, DATA.length)
+    + (S.q && QFUZZY && filtered.length ? ` <span class="fuzzy">· ${t('fuzzy', esc(S.q))}</span>` : '');
   const list = document.getElementById('list');
   if (!filtered.length){ list.innerHTML = `<div class="empty">${t('none')}</div>`; }
   else {
@@ -844,6 +1010,7 @@ document.getElementById('about').addEventListener('click', e => { if (e.target.i
 /* language */
 function applyLang(){
   document.documentElement.lang = LANG;
+  setVectorLang();
   document.getElementById('lang-en').setAttribute('aria-pressed', LANG==='en');
   document.getElementById('lang-ja').setAttribute('aria-pressed', LANG==='ja');
   document.getElementById('t-title').textContent = t('title');
