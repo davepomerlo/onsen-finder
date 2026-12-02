@@ -698,8 +698,9 @@ async function tryLeaflet(geo){
     loadCSS('https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css');
     if (!window.maplibregl) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.js', 10000);
     if (!L.maplibreGL) await loadScript('https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js', 8000);
-    vecOK = !!(window.maplibregl && L.maplibreGL && maplibregl.supported !== false && hasWebGL());
-  } catch (e) { vecOK = false; }
+    vecOK = !!(window.maplibregl && L.maplibreGL && hasWebGL());
+    if (!vecOK) window.VEC_ERR = 'gl:' + !!window.maplibregl + ',plugin:' + !!L.maplibreGL + ',webgl:' + hasWebGL();
+  } catch (e) { vecOK = false; window.VEC_ERR = 'load:' + (e && e.type || e); }
   const wrap = document.getElementById('mapwrap');
   const div = document.createElement('div'); div.id = 'lmap'; wrap.insertBefore(div, wrap.firstChild);
   document.getElementById('map').style.display = 'none';
@@ -722,7 +723,7 @@ async function tryLeaflet(geo){
   const names = {map: vecOK ? 'Map 地図 (sharp くっきり)' : 'Map 地図 (EN/日本語)', street:'Street map 道路地図 (Esri)', terrain:'Terrain 地形', satellite:'Satellite 航空写真', gsi:'国土地理院地図 (日本語)'};
   const choice = store.get('basemap2', 'map');
   LMAP = L.map(div, {zoomControl: false, preferCanvas: true, worldCopyJump: false, minZoom: 4, maxBounds: [[18,115],[50,160]], attributionControl: true});
-  LMAP.attributionControl.setPrefix(false);
+  LMAP.attributionControl.setPrefix(/[?&]debug/.test(location.search) && window.VEC_ERR ? window.VEC_ERR : false);
   (base[choice] || base.map).addTo(LMAP);
   const ctl = {}; for (const k in base) ctl[names[k]] = base[k];
   L.control.layers(ctl, null, {position: 'bottomright', collapsed: true}).addTo(LMAP);
