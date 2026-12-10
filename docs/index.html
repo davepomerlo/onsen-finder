@@ -26,6 +26,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 /* Layout: header + toolbar, then map and ranked list side by side (stacked on phones); details slide in as a sheet. */
+/* Romaji with macrons (ō, ū, ā…): some Japanese fonts (e.g. Hiragino) lack these and draw a loose
+   floating macron, so take just those letters from a system Latin font. */
+@font-face{font-family:"RomajiFix";font-weight:100 550;unicode-range:U+0100-017F,U+0300-036F,U+1E00-1EFF;
+  src:local("Helvetica Neue"),local("HelveticaNeue"),local("Segoe UI"),local("SegoeUI"),local("Roboto"),local("Roboto-Regular"),local("Noto Sans"),local("NotoSans-Regular"),local("Arial"),local("ArialMT")}
+@font-face{font-family:"RomajiFix";font-weight:551 900;unicode-range:U+0100-017F,U+0300-036F,U+1E00-1EFF;
+  src:local("Helvetica Neue Bold"),local("HelveticaNeue-Bold"),local("Segoe UI Bold"),local("SegoeUI-Bold"),local("Roboto Bold"),local("Roboto-Bold"),local("Noto Sans Bold"),local("NotoSans-Bold"),local("Arial Bold"),local("Arial-BoldMT")}
+@font-face{font-family:"RomajiFixSerif";font-weight:100 900;unicode-range:U+0100-017F,U+0300-036F,U+1E00-1EFF;
+  src:local("Georgia Bold"),local("Georgia-Bold"),local("Times New Roman Bold"),local("TimesNewRomanPS-BoldMT"),local("Noto Serif Bold"),local("NotoSerif-Bold"),local("Georgia")}
 :root{
   --ink:#1d2a33;          /* basalt */
   --muted:#5f6f78;
@@ -40,8 +48,8 @@
   --land-line:#c5cec8;
   --sea:#eef3f3;
   --gold:#b8892a;
-  --font-display:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;
-  --font-body:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;
+  --font-display:"RomajiFixSerif","Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;
+  --font-body:"RomajiFix","Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
