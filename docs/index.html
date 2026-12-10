@@ -246,6 +246,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.35fr) min
 <script>
 (function(){
 "use strict";
+if (location.hostname === 'localhost') window.__t = { get LMAP(){ return LMAP; }, get DATA(){ return DATA; } }; // local testing only
 const store = {
   get(k, d){ try{ const v = localStorage.getItem('onsen:'+k); return v===null? d : JSON.parse(v); }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('onsen:'+k, JSON.stringify(v)); }catch(e){} }
@@ -636,7 +637,7 @@ function drawPoints(list){
   gLand.selectAll('path').classed('on', f => S.pref && String(f.properties.id) === String(S.pref));
 }
 function initZoom(){
-  zoom = d3.zoom().scaleExtent([1, 60]).on('zoom', ev => {
+  zoom = d3.zoom().scaleExtent([1, 60]).clickDistance(6).tapDistance(14).on('zoom', ev => {
     gRoot.attr('transform', ev.transform);
     if (Math.abs(ev.transform.k - curK) > 0.01){ curK = ev.transform.k; gPts.selectAll('circle').attr('r', ptRadius).attr('stroke-width', ptStroke); drawRefs(); }
   });
@@ -732,6 +733,7 @@ async function tryLeaflet(geo){
   LMAP.on('zoomend', () => leafletPoints(filtered));
   LMAP.on('baselayerchange', e => { for (const k in base) if (base[k] === e.layer) store.set('basemap2', k); });
   lCanvas = L.canvas({padding: .3});
+  bindMapTaps(div);
   lPrefLayer = L.geoJSON(geo, {interactive: false, style: prefStyle}).addTo(LMAP);
   document.getElementById('zin').onclick = () => LMAP.zoomIn();
   document.getElementById('zout').onclick = () => LMAP.zoomOut();
@@ -767,28 +769,80 @@ function prefStyle(f){
 function leafletPoints(list){
   const keep = new Set();
   const sortedL = list.slice().sort((a,b) => a.sc - b.sc);
+  const z = LMAP.getZoom(), f = z <= 5 ? .6 : z <= 7 ? .8 : 1;
   for (const o of sortedL){
     keep.add(o.id);
     const isSel = sel && sel.id === o.id;
-    const z = LMAP.getZoom(), f = z <= 5 ? .6 : z <= 7 ? .8 : 1;
+    // markers are drawn only; taps and hovers are handled by bindMapTaps so they never get "stuck"
     const style = {radius: isSel ? 9 : (o.cur ? 6.5 : 4.5) * f, fillColor: colorScale(o.sc), fillOpacity: .92,
-                   color: isSel ? '#1d2a33' : '#ffffff', weight: isSel ? 3 : (f < 1 ? .8 : 1.2), renderer: lCanvas};
+                   color: isSel ? '#1d2a33' : '#ffffff', weight: isSel ? 3 : (f < 1 ? .8 : 1.2), renderer: lCanvas, interactive: false};
     let m = lMarkers.get(o.id);
     if (!m){
       m = L.circleMarker([o.la, o.lo], style).addTo(LMAP);
-      m.on('click', () => openDetail(o, true));
       lMarkers.set(o.id, m);
     } else {
       m.setStyle(style); m.setRadius(style.radius);
       if (!LMAP.hasLayer(m)) m.addTo(LMAP);
     }
-    m.unbindTooltip().bindTooltip(`${esc(nameMain(o))} · ${o.sc.toFixed(2)}`, {direction: 'top', offset: [0, -4]});
-    m.bringToFront();
   }
   for (const [id, m] of lMarkers) if (!keep.has(id) && LMAP.hasLayer(m)) LMAP.removeLayer(m);
   if (sel && lMarkers.get(sel.id)) lMarkers.get(sel.id).bringToFront();
   if (lPrefLayer) lPrefLayer.setStyle(prefStyle);
 }
+// Find the onsen dot nearest to a screen point (within a finger-sized margin)
+function nearestDot(cx, cy, slack){
+  let best = null, bd = Infinity;
+  for (const o of filtered){
+    const m = lMarkers.get(o.id); if (!m || !LMAP.hasLayer(m)) continue;
+    const p = LMAP.latLngToContainerPoint([o.la, o.lo]);
+    const d = Math.hypot(p.x - cx, p.y - cy) - m.getRadius();
+    if (d <= slack && (d < bd - .5 || (Math.abs(d - bd) <= .5 && o.sc > best.sc))){ best = o; bd = d; }
+  }
+  return best;
+}
+let lTip = null;
+function bindMapTaps(el){
+  const downs = new Map(); let multi = false, raf = 0;
+  const local = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const onControl = e => e.target.closest && e.target.closest('.leaflet-control');
+  el.addEventListener('pointerdown', e => {
+    downs.set(e.pointerId, {x: e.clientX, y: e.clientY, t: Date.now()});
+    if (downs.size > 1) multi = true;
+  }, true);
+  const up = e => {
+    const d = downs.get(e.pointerId); downs.delete(e.pointerId);
+    const wasMulti = multi; if (!downs.size) multi = false;
+    if (e.type !== 'pointerup' || !d || wasMulti || onControl(e)) return;
+    const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+    const touch = e.pointerType !== 'mouse';
+    if (moved > (touch ? 12 : 6) || Date.now() - d.t > 800) return; // that was a drag, not a tap
+    const [x, y] = local(e);
+    const o = nearestDot(x, y, touch ? 16 : 7);
+    if (o){ hideTip(); openDetail(o, true); }
+  };
+  el.addEventListener('pointerup', up, true);
+  el.addEventListener('pointercancel', up, true);
+  // desktop hover: pointer cursor + name label over a dot
+  el.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || e.buttons) return;
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      if (onControl(e)) { el.style.cursor = ''; hideTip(); return; }
+      const [x, y] = local(e);
+      const o = nearestDot(x, y, 4);
+      el.style.cursor = o ? 'pointer' : '';
+      if (o){
+        if (!lTip) lTip = L.tooltip({direction: 'top', offset: [0, -6]});
+        lTip.setLatLng([o.la, o.lo]).setContent(`${esc(nameMain(o))} · ${o.sc.toFixed(2)}`);
+        if (!LMAP.hasLayer(lTip)) lTip.addTo(LMAP);
+      } else hideTip();
+    });
+  }, true);
+  el.addEventListener('pointerleave', () => { el.style.cursor = ''; hideTip(); });
+  LMAP.on('movestart zoomstart', hideTip);
+}
+function hideTip(){ if (lTip && LMAP && LMAP.hasLayer(lTip)) LMAP.removeLayer(lTip); }
 
 /* ---------- list ---------- */
 function cardHTML(o){
