@@ -55,6 +55,9 @@ leaves last week's data in place.
 - **Hidden gems (秘湯・野湯):** the `H` list in `data/curated.py`. For a place that isn't on Wikidata, give
   `new=dict(ja=…, en=…, addr='住所', lat=…, lon=…)`; the workflow geocodes the address, and `lat`/`lon` are a
   fallback. List who recommends it in `src` (keys of `SRC`), so the app can link to them.
+- **Tattoo policy (刺青・タトゥー):** the `TATTOO` dict in `data/curated.py` — `'ok'` (tattoo friendly),
+  `'some'` (some baths OK or with conditions), `'no'` (not accepted), plus a note in English and Japanese and the
+  `SRC` keys it comes from. Places not listed show "Unknown" in the app. Only add what a source states.
 - **English readings** for places with no English label: `data/romaji.txt` (`日本語名|Romaji`; the build
   log lists names still missing one)
 - **The app:** `docs/index.html` (single file; D3 from cdnjs)

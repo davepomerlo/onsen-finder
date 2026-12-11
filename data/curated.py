@@ -554,3 +554,61 @@ HIDDEN_TAGS = {
  11446183: 'glt nifty', 10430635: 'glt nifty', 7635737: 'nifty', 7680539: 'nifty', 6359812: 'nifty',
  11353839: 'nifty', 53997697: 'nifty', 11679329: 'nifty', 5371109: 'nifty', 11421363: 'bepal', 11622635: 'bepal',
 }
+
+
+# ---------------------------------------------------------------------------
+# Tattoo policy 刺青・タトゥー — only what a source states; everything else stays "unknown".
+#   ok   = tattoo friendly (the main public baths / the facility accept tattoos)
+#   some = some baths OK, or OK with conditions (cover stickers, registration, private bath)
+#   no   = not accepted
+# key: Wikidata number (or 'x'+name for places added by hand) -> (state, note_en, note_ja, sources)
+SRC.update({
+ 'kinosaki':  ('城崎温泉 Visit Kinosaki — Tattoo friendly onsen', 'https://visitkinosaki.com/?p=2666'),
+ 'jnto':      ('JNTO 日本政府観光局 — 7 tattoo-friendly onsen in Japan', 'https://www.japan.travel/en/au/story/7-tattoo-friendly-onsen-japan'),
+ 'beppu_t':   ('The Japan Times — Beppu city "100 Tattoo-allowed Hot Springs" map', 'https://japantimes.co.jp/news/2018/12/16/national/tattoo-ok-hot-spa-map-released-rugby-world-cup-host-prefecture'),
+ 'oita_t':    ('Visit Oita (大分県公式) — Takegawara Onsen: tattoo accepted', 'https://en.visit-oita.jp/onsen/spots/detail/4497'),
+ 'japandev':  ('Japan Dev — Tattoo-friendly onsens guide (May 2026)', 'https://japan-dev.com/blog/tattoo-friendly-onsen'),
+ 'jrev':      ('Japan Revisited — Tattoo-friendly onsen towns', 'https://japanrevisited.pages.dev/tattoo-friendly-onsen'),
+ 'japanspec': ('Japan Specialist — tattoo-friendly onsen top 5', 'https://japanspecialist.com/w/are-you-tattooed-how-to-enjoy-hot-springs'),
+ 'nifty_t':   ('ニフティ温泉 — 入れ墨・タトゥーOKの温泉検索', 'https://onsen.nifty.com/ft-irezumi/search/'),
+ 'jexp':      ('Japan Experience — tattoo-friendly onsen & sento', 'https://japan-experience.com/all-about-japan/onsen-public-baths/onsen-tattoo-japan'),
+ 'allabout_t':('All About — 土湯温泉「御とめ湯り」タトゥーは登録制', 'https://news.allabout.co.jp/articles/o/130943/'),
+})
+
+TATTOO = {
+ # ---- tattoo friendly ----
+ 11426141: ('ok', 'All 7 public baths (外湯 soto-yu) welcome tattoos; ryokan baths set their own rules.',
+            '外湯7湯すべてタトゥー可。旅館の大浴場は宿ごとに異なる。', 'kinosaki jnto'),
+ 3137477:  ('ok', 'The main public baths — Ōtaki-no-yu 大滝乃湯, Sai-no-kawara 西の河原露天風呂, Goza-no-yu 御座之湯 — accept tattoos.',
+            '大滝乃湯・西の河原露天風呂・御座之湯などの主要な公共浴場はタトゥー可。', 'jnto jrev'),
+ 1037748:  ('ok', 'All three public bathhouses — Honkan 本館, Asuka-no-yu 飛鳥乃湯泉, Tsubaki-no-yu 椿の湯 — are tattoo-friendly.',
+            '道後温泉本館・飛鳥乃湯泉・椿の湯の3館ともタトゥー可。', 'jnto jrev'),
+ 11599290: ('ok', 'Tattoos accepted (bath and sand bath).', 'タトゥー可（温泉・砂湯とも）。', 'oita_t japandev'),
+ 52144989: ('ok', 'Tattoos accepted; a private family bath (家族風呂) can also be booked.', 'タトゥー可。家族風呂（貸切）もあり。', 'japandev'),
+ 53997697: ('ok', 'Tattoo-friendly. Big mixed outdoor baths — bath wear (湯浴み着) is required.', 'タトゥー可。混浴の大露天風呂は湯浴み着着用。', 'japanspec jrev'),
+ 52161081: ('ok', 'Tattoos accepted. No children below elementary-school age.', 'タトゥー可。未就学児は入館不可。', 'jnto japandev'),
+ 'xほったらかし': ('ok', 'Tattoos accepted at both baths (あっちの湯・こっちの湯).', 'あっちの湯・こっちの湯ともタトゥー可。', 'jnto nifty_t'),
+ 11353715: ('ok', 'Listed as tattoo-OK (七里川温泉 いろりの宿).', '「七里川温泉 いろりの宿」はタトゥー可として掲載。', 'nifty_t'),
+ 108887416:('ok', 'Tsukio Onsen Takimi-no-yu 月居温泉 滝見の湯 accepts tattoos.', '月居温泉 滝見の湯はタトゥー可。', 'japandev'),
+ 11416467: ('ok', 'Fukiage Onsen health centre (吹上温泉保養センター 白銀荘) is listed as tattoo-friendly.', '吹上温泉保養センター白銀荘はタトゥー可として紹介。', 'japandev'),
+ # ---- some baths OK / conditions ----
+ 4890932:  ('some', 'Over 100 baths in Beppu accept tattoos (city map), e.g. Takegawara 竹瓦温泉 — but each bath sets its own rule.',
+            '別府市の「タトゥーOK温泉」マップに100か所以上（竹瓦温泉など）。ただし施設ごとに規則が異なる。', 'beppu_t oita_t'),
+ 30921762: ('some', 'Kannawa steam bath 鉄輪むし湯 accepts tattoos; other baths vary.', '鉄輪むし湯はタトゥー可。その他は施設ごと。', 'japandev'),
+ 4790673:  ('some', 'The public baths Kin-no-yu 金の湯 and Gin-no-yu 銀の湯 accept tattoos; ryokan vary.',
+            '公衆浴場の金の湯・銀の湯はタトゥー可。旅館は宿ごとに異なる。', 'jrev japandev jexp'),
+ 7159554:  ('some', 'Zaō Onsen Dai-rotenburo 蔵王温泉大露天風呂 is listed as tattoo-friendly; other baths vary.',
+            '蔵王温泉大露天風呂はタトゥー可として紹介。その他は施設ごと。', 'japandev'),
+ 11381013: ('some', 'Ishidan-no-yu 石段の湯 (public bath) is listed as tattoo-friendly; ryokan vary.',
+            '共同浴場「石段の湯」はタトゥー可として紹介。旅館は宿ごと。', 'japandev'),
+ 30595841: ('some', 'Kashiwaya Ryokan 柏屋旅館 (private baths in every room); Sekizenkan 積善館 asks you to cover tattoos in shared baths.',
+            '柏屋旅館は全室貸切風呂付き。積善館は共用風呂でタトゥーを隠すことが条件。', 'japandev'),
+ 11464055: ('some', 'Komachi-no-yu こまちの湯 and Hōju-no-yu 宝寿の湯 are listed as tattoo-friendly.', 'こまちの湯・宝寿の湯はタトゥー可として紹介。', 'japandev'),
+ 11569271: ('some', 'Listed as tattoo-friendly by travel guides; check the bath you visit.', '旅行ガイドでタトゥー可として紹介。利用する湯で要確認。', 'japandev'),
+ 908993:   ('some', 'Most baths refuse tattoos. Tenzan Tōji-kyō 天山湯治郷 may accept small ones; private baths (貸切風呂) are the safe option.',
+            '多くの施設はタトゥー不可。天山湯治郷は小さなものなら可の場合あり。貸切風呂が確実。', 'japandev jexp'),
+ 11408352: ('some', 'The seaside open-air bath Saki-no-yu 崎の湯 accepts tattoos.', '海辺の露天風呂「崎の湯」はタトゥー可。', 'jnto'),
+ 11483231: ('some', 'A public bath at Hirayu (near the bus terminal) is listed as tattoo-OK.', '平湯温泉バスターミナル近くの日帰り施設がタトゥー可として掲載。', 'nifty_t'),
+ 11580464: ('some', 'Happō-no-yu 八方の湯 (public bath) is listed as tattoo-OK.', '日帰り施設「八方の湯」はタトゥー可として掲載。', 'nifty_t'),
+ 7849922:  ('some', 'Otomeyuri 御とめ湯り accepts tattoos after a one-time registration.', '「御とめ湯り」はタトゥーの方は登録制で入浴可。', 'allabout_t'),
+}

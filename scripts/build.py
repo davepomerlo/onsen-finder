@@ -20,7 +20,7 @@ from common import DATA, DOCS, load_json, save_json_lines  # noqa: E402
 spec = importlib.util.spec_from_file_location('curated', os.path.join(DATA, 'curated.py'))
 cur_mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(cur_mod)
 C, YUCHELIN, HYAKUSEN, JALAN, SANMEISEN = cur_mod.C, cur_mod.YUCHELIN, cur_mod.HYAKUSEN, cur_mod.JALAN, cur_mod.SANMEISEN
-H = getattr(cur_mod, 'H', []); HIDDEN_TAGS = getattr(cur_mod, 'HIDDEN_TAGS', {}); SRC = getattr(cur_mod, 'SRC', {})
+H = getattr(cur_mod, 'H', []); HIDDEN_TAGS = getattr(cur_mod, 'HIDDEN_TAGS', {}); SRC = getattr(cur_mod, 'SRC', {}); TATTOO = getattr(cur_mod, 'TATTOO', {})
 
 CLASS_TYPE = {11408869: 's', 11428612: 'cl', 11587679: 's2', 11567142: 'hc', 11587674: 'so4', 11498934: 'rn',
               3046709: 'fe', 11371830: 'co2', 11644442: 'ac', 11416420: 'so4'}
@@ -253,6 +253,13 @@ def main():
             if q in byq: byq[q].setdefault('jalan', {})[k] = rk
 
     for o in out:
+        key = o['q'] or ('x' + o['base'])
+        if key in TATTOO:
+            st, nen, nja, srcs = TATTOO[key]
+            o['tat'] = dict(s=st, en=nen, ja=nja, src=srcs.split())
+    unused = set(TATTOO) - {o['q'] or ('x' + o['base']) for o in out}
+    if unused: print('warning: tattoo entries not matched:', sorted(map(str, unused)))
+    for o in out:
         pj = PNAME[o['pref']][0] if o['pref'] else ''
         if o['base'] in HOYOU.get(pj, '').split() or o['ja'] in HOYOU.get(pj, '').split():
             o['hoyou'] = 1
@@ -342,7 +349,7 @@ def score(o):
 def compact(o):
     d = dict(id=o['q'] or ('x' + o['base']), ja=o['ja'], en=o['en'] or '', la=round(o['lat'], 3), lo=round(o['lon'], 3),
              p=o['pref'], ty=sorted(o['types']), fl=sorted(o['flags']), k=o['kind'], sc=o['sc'], sw=o['scw'], sr=o['scr'])
-    for k in ('yu3', 'h100', 'jalan', 'sanmei', 'hoyou', 'cur', 'wk', 'hitou', 'src', 'closed'):
+    for k in ('yu3', 'h100', 'jalan', 'sanmei', 'hoyou', 'cur', 'wk', 'hitou', 'src', 'closed', 'tat'):
         if o.get(k): d[k] = o[k]
     return d
 

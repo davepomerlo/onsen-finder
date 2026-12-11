@@ -136,6 +136,14 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.35fr) min
 .badge.k{border-color:var(--water);color:var(--water)}
 .badge.h{border-color:var(--ink);color:var(--ink);background:var(--land)}
 .badge.x{border-color:var(--yu);color:#fff;background:var(--yu)}
+.badge.tat.ok{border-color:#3a7d44;color:#3a7d44}
+.badge.tat.some{border-color:#8a6d1e;color:#8a6d1e}
+.badge.tat.no{border-color:#9b3b3b;color:#9b3b3b}
+.tatbox{display:flex;flex-direction:column;gap:2px;border-radius:10px;padding:8px 10px;background:var(--land)}
+.tatbox.ok{background:#e4f1e6}.tatbox.ok b{color:#2f6b39}
+.tatbox.some{background:#f6eed8}.tatbox.some b{color:#7a5f14}
+.tatbox.no{background:#f6e1e1}.tatbox.no b{color:#8a2f2f}
+.tatbox span{font-size:13.5px}
 .more{margin:6px auto 0}
 /* detail sheet */
 #sheet{position:fixed;z-index:20;background:var(--panel);border-left:1px solid var(--line);top:0;right:0;bottom:0;width:min(440px,100%);transform:translateX(105%);transition:transform .25s ease;display:flex;flex-direction:column;box-shadow:-8px 0 24px rgba(0,0,0,.12)}
@@ -353,6 +361,16 @@ const T = {
   sanmei:{en:"Japan's Three Famous Springs 日本三名泉", ja:'日本三名泉'},
   hitou:{en:'Hidden gems 秘湯・野湯', ja:'秘湯・野湯（隠れた名湯）'},
   recBy:{en:'Recommended by', ja:'紹介・推薦'},
+  gTat:{en:'Tattoos 刺青・タトゥー', ja:'刺青・タトゥー'},
+  tattoo:{en:'Tattoos 刺青・タトゥー', ja:'刺青・タトゥー'},
+  tat_ok:{en:'Tattoo friendly (タトゥーOK)', ja:'タトゥーOK'},
+  tat_some:{en:'Some baths OK / with conditions (一部OK・条件付き)', ja:'一部OK・条件付き'},
+  tat_no:{en:'Not accepted (タトゥー不可)', ja:'タトゥー不可'},
+  tat_unk:{en:'Unknown (情報なし)', ja:'情報なし'},
+  tatSrc:{en:'Source', ja:'出典'},
+  tatUnkNote:{en:'No information yet — ask the facility before you go. In a 2015 Japan Tourism Agency (観光庁) survey about 56% of bathing facilities refused tattoos and 13% allowed them if covered. Booking a private bath (貸切風呂 kashikiri-buro) usually works.',
+              ja:'情報なし。事前に施設へご確認ください。観光庁の2015年調査では約56%の施設がタトゥーお断り、約13%がシール等で隠せば可。貸切風呂なら入浴できる場合が多いです。'},
+  tatChange:{en:'Rules change and can differ bath by bath — confirm before visiting.', ja:'規則は変わることがあり、施設ごとに異なります。訪問前にご確認ください。'},
   access:{en:'Access & season', ja:'アクセス・時期'},
   closedWarn:{en:'Closed. This bath is not open; the spring is unmanaged, so bathing is not recommended.', ja:'閉館しています。源泉は管理されていないため入浴は推奨されません。'},
   hiddenNote:{en:'Wild baths (野湯) have no staff or facilities. Check access, weather, gas and bear warnings locally, and leave no trace.', ja:'野湯は無人で設備がありません。道路・天候・火山ガス・クマの情報を現地で確認し、ゴミは持ち帰りましょう。'},
@@ -382,7 +400,8 @@ const t = (k, ...a) => { const v = T[k][LANG]; return typeof v === 'function' ? 
 const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 /* ---------- state ---------- */
-const S = Object.assign({q:'', region:'', pref:'', types:[], supply:'', feats:[], rec:[], min:3.0, cur:false, hideFac:false, sort:'score'}, store.get('filters', {}));
+const S = Object.assign({q:'', region:'', pref:'', types:[], supply:'', feats:[], rec:[], tat:[], min:3.0, cur:false, hideFac:false, sort:'score'}, store.get('filters', {}));
+if (!Array.isArray(S.tat)) S.tat = [];
 S.q = ''; // never restore free text
 let DATA = [], PREFS = {}, SOURCES = {}, sel = null, shown = 150;
 
@@ -407,6 +426,7 @@ function matches(o){
   if (S.supply === 'K' && !(o.cur && o.cur.sup === 'K')) return false;
   if (S.supply === 'noC' && o.cur && o.cur.sup === 'C') return false;
   if (S.feats.length && !S.feats.every(f => o.fl.includes(f))) return false;
+  if (S.tat.length && !S.tat.includes(o.tat ? o.tat.s : 'unk')) return false;
   if (S.rec.length && !S.rec.every(r => r==='jalan' ? !!o.jalan : !!o[r])) return false;
   if (o.sc < S.min) return false;
   if (S.cur && !o.cur && !o.wk) return false;
@@ -415,7 +435,7 @@ function matches(o){
   return true;
 }
 function activeFilterCount(){
-  return S.types.length + (S.supply?1:0) + S.feats.length + S.rec.length + (S.min>3?1:0) + (S.cur?1:0) + (S.hideFac?1:0);
+  return S.types.length + (S.supply?1:0) + S.feats.length + S.rec.length + S.tat.length + (S.min>3?1:0) + (S.cur?1:0) + (S.hideFac?1:0);
 }
 /* ---------- forgiving search ----------
    Both the query and the names are reduced to a loose spelling key (long vowels, Hepburn/Kunrei romaji,
@@ -853,6 +873,7 @@ function bindMapTaps(el){
 function hideTip(){ if (lTip && LMAP && LMAP.hasLayer(lTip)) LMAP.removeLayer(lTip); }
 
 /* ---------- list ---------- */
+const TAT_SHORT = {ok:{en:'Tattoo OK', ja:'タトゥーOK'}, some:{en:'Tattoo: some', ja:'タトゥー一部OK'}, no:{en:'No tattoos', ja:'タトゥー不可'}};
 function cardHTML(o){
   const tys = o.ty.filter(k=>TYPES[k]).slice(0,4).map(k => `<span class="tag t" style="background:${TYPES[k].c}">${esc(typeLabel(k,true))}</span>`).join('');
   const b = [];
@@ -862,6 +883,7 @@ function cardHTML(o){
   if (o.h100) b.push(`<span class="badge">${LANG==='ja'?`100選 ${o.h100}位`:`100 Onsen #${o.h100}`}</span>`);
   if (o.cur && o.cur.sup==='K') b.push(`<span class="badge k">${LANG==='ja'?'かけ流し':'Free-flowing'}</span>`);
   if (o.hoyou) b.push(`<span class="badge k">${LANG==='ja'?'国民保養温泉地':'Health spa'}</span>`);
+  if (o.tat) b.push(`<span class="badge tat ${o.tat.s}">${TAT_SHORT[o.tat.s][LANG]}</span>`);
   return `<button type="button" class="card${sel&&sel.id===o.id?' sel':''}" data-id="${esc(o.id)}">
     <span class="score ${scoreClass(o.sc)}"><span class="n">${o.sc.toFixed(2)}</span>${starsHTML(o.sc)}</span>
     <span><h3>${esc(nameMain(o))}</h3>
@@ -918,6 +940,12 @@ function openDetail(o, fromMap){
   }
   if (o.src && o.src.length){
     parts.push(`<div class="sec"><h4>${t('recBy')}</h4><ul class="baths">${o.src.map(k => SOURCES[k] ? `<li><a href="${esc(SOURCES[k].url)}" target="_blank" rel="noopener">${esc(SOURCES[k].label)}</a></li>` : '').join('')}</ul>${o.fl.includes('wild')?`<p class="note">${t('hiddenNote')}</p>`:''}</div>`);
+  }
+  {
+    const st = o.tat ? o.tat.s : 'unk';
+    const srcs = o.tat ? o.tat.src.filter(k => SOURCES[k]).map(k => `<a href="${esc(SOURCES[k].url)}" target="_blank" rel="noopener">${esc(SOURCES[k].label)}</a>`) : [];
+    parts.push(`<div class="sec"><h4>${t('tattoo')}</h4><div class="tatbox ${st}"><b>${esc(t('tat_'+st))}</b>${o.tat ? `<span>${esc(LANG==='ja' ? o.tat.ja : o.tat.en)}</span>` : `<span>${esc(t('tatUnkNote'))}</span>`}</div>`
+      + (srcs.length ? `<p class="note">${t('tatSrc')}: ${srcs.join(' · ')}</p>` : '') + (o.tat ? `<p class="note">${t('tatChange')}</p>` : '') + `</div>`);
   }
   const rows = [];
   if (o.ty.length) rows.push([t('types'), o.ty.filter(k=>TYPES[k]).map(k=>`<span class="tag t" style="background:${TYPES[k].c}">${esc(typeLabel(k))}</span>`).join(' ')]);
@@ -998,7 +1026,7 @@ document.getElementById('regionSel').onchange = e => { S.region = e.target.value
 document.getElementById('prefSel').onchange = e => { S.pref = ''; setPref(e.target.value); };
 document.getElementById('sortSel').onchange = e => { S.sort = e.target.value; shown = 150; render(); };
 let qt; document.getElementById('q').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(()=>{ S.q = e.target.value.trim(); shown = 150; render(); }, 120); });
-document.getElementById('resetBtn').onclick = () => { Object.assign(S, {q:'', region:'', pref:'', types:[], supply:'', feats:[], rec:[], min:3.0, cur:false, hideFac:false}); document.getElementById('q').value=''; shown=150; fillSelects(); typeChips(); buildFilters(); render(); zoomTo(null); };
+document.getElementById('resetBtn').onclick = () => { Object.assign(S, {q:'', region:'', pref:'', types:[], supply:'', feats:[], rec:[], tat:[], min:3.0, cur:false, hideFac:false}); document.getElementById('q').value=''; shown=150; fillSelects(); typeChips(); buildFilters(); render(); zoomTo(null); };
 
 /* filter panel */
 function chip(group, val, label, on){ return `<button type="button" class="chip" data-g="${group}" data-v="${esc(val)}" aria-pressed="${on}">${esc(label)}</button>`; }
@@ -1011,6 +1039,7 @@ function buildFilters(){
     <div class="fgroup"><h3>${t('gTypes')}</h3><div class="opts">${TYPE_ORDER.map(k=>chip('types',k,typeLabel(k),S.types.includes(k))).join('')}</div></div>
     <div class="fgroup"><h3>${t('gSupply')}</h3><div class="opts">${chip('supply','K',t('onlyK'),S.supply==='K')}${chip('supply','noC',t('hideC'),S.supply==='noC')}</div></div>
     <div class="fgroup"><h3>${t('gFeat')}</h3><div class="opts">${FEATURE_FILTERS.map(f=>chip('feats',f,flagLabel(f),S.feats.includes(f))).join('')}</div></div>
+    <div class="fgroup"><h3>${t('gTat')}</h3><div class="opts">${['ok','some','no','unk'].map(k=>chip('tat',k,t('tat_'+k),S.tat.includes(k))).join('')}</div></div>
     <div class="fgroup"><h3>${t('gRec')}</h3><div class="opts">${recs.map(r=>chip('rec',r,t(r),S.rec.includes(r))).join('')}</div></div>
     <div class="fgroup"><h3><label for="minScore">${t('gScore')}</label></h3><div class="range"><input type="range" id="minScore" min="3" max="4.3" step="0.05" value="${S.min}"><output id="minOut">${S.min.toFixed(2)}</output></div></div>
     <div class="fgroup"><h3>${t('gData')}</h3><div class="opts">${chip('cur','1',t('onlyCur'),S.cur)}${chip('hideFac','1',t('hideFac'),S.hideFac)}</div></div>`;
@@ -1019,7 +1048,7 @@ function buildFilters(){
 document.getElementById('fBody').addEventListener('click', e => {
   const b = e.target.closest('.chip'); if (!b) return;
   const g = b.dataset.g, v = b.dataset.v;
-  if (g === 'types' || g === 'feats' || g === 'rec'){ S[g] = S[g].includes(v) ? S[g].filter(x=>x!==v) : S[g].concat(v); }
+  if (g === 'types' || g === 'feats' || g === 'rec' || g === 'tat'){ S[g] = S[g].includes(v) ? S[g].filter(x=>x!==v) : S[g].concat(v); }
   else if (g === 'supply'){ S.supply = S.supply === v ? '' : v; }
   else { S[g] = !S[g]; }
   shown = 150; buildFilters(); typeChips(); render();
@@ -1028,7 +1057,7 @@ function openFilters(){ buildFilters(); document.getElementById('filters').class
 function closeFilters(){ document.getElementById('filters').classList.remove('open'); }
 document.getElementById('filterBtn').onclick = openFilters;
 document.getElementById('filters').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeFilters(); });
-document.getElementById('fClear').onclick = () => { Object.assign(S, {types:[], supply:'', feats:[], rec:[], min:3.0, cur:false, hideFac:false}); shown=150; buildFilters(); typeChips(); render(); };
+document.getElementById('fClear').onclick = () => { Object.assign(S, {types:[], supply:'', feats:[], rec:[], tat:[], min:3.0, cur:false, hideFac:false}); shown=150; buildFilters(); typeChips(); render(); };
 
 /* about */
 function aboutHTML(){
